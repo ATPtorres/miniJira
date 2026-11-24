@@ -143,6 +143,26 @@ final class Project
             FROM projects p LEFT JOIN classrooms c ON c.id=p.classroom_id LEFT JOIN (SELECT project_id,SUM(status="todo") AS todo,SUM(status="doing") AS doing,SUM(status="review") AS review,SUM(status="done") AS done FROM project_tasks WHERE deleted_at IS NULL GROUP BY project_id) t ON t.project_id=p.id WHERE '.$scope.$filter);
         $q->execute(array_merge($params,$fparams));return array_map('intval',$q->fetch());
     }
+
+    /** Proyectos accesibles que tienen al menos una tarea en cada estado. */
+    public static function taskStatusProjects(int $userId, bool $allProjects = false): array
+    {
+        [$scope, $params] = self::accessScope($userId, $allProjects);
+        $result = array_fill_keys(Task::STATUSES, []);
+        $stmt = db()->prepare(
+            'SELECT p.id, p.title, COUNT(*) AS task_count
+             FROM projects p
+             JOIN project_tasks t ON t.project_id = p.id AND t.deleted_at IS NULL
+             WHERE ' . $scope . ' AND t.status = ?
+             GROUP BY p.id, p.title
+             ORDER BY p.end_date, p.title'
+        );
+        foreach (Task::STATUSES as $status) {
+            $stmt->execute(array_merge($params, [$status]));
+            $result[$status] = $stmt->fetchAll();
+        }
+        return $result;
+    }
     public static function progressBatch(array $ids,int $uid,bool $admin): array
     {
         $ids=array_values(array_unique(array_filter(array_map('intval',$ids),fn($id)=>$id>0)));

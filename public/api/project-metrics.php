@@ -15,7 +15,8 @@ if(isset($_GET['batch'])){
 }
 if (isset($_GET['summary'])) {
     $metrics = ProjectMetrics::fromCounts(Project::summaryFor(current_user_id(),can('projects.manage.all')));
-    echo json_encode(['metrics'=>$metrics,'states_html'=>ProjectCharts::states($metrics)]);
+    $projectsByStatus = Project::taskStatusProjects(current_user_id(),can('projects.manage.all'));
+    echo json_encode(['metrics'=>$metrics,'states_html'=>ProjectCharts::states($metrics, $projectsByStatus)]);
     exit;
 }
 $id = (int) ($_GET['id'] ?? 0);

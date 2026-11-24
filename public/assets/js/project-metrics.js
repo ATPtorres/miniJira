@@ -17,7 +17,15 @@
       var summaries = document.querySelectorAll('[data-live-summary]');
       if (summaries.length) jobs.push(fetch(window.APP.baseUrl + 'api/project-metrics.php?summary=1', {credentials:'same-origin',cache:'no-store'})
         .then(function (res) { if (!res.ok) throw new Error('Actualizacion no disponible'); return res.json(); })
-        .then(function (data) { summaries.forEach(function (el) { if (el.innerHTML !== data.states_html) el.innerHTML = data.states_html; }); })
+        .then(function (data) { summaries.forEach(function (el) {
+          if (el.innerHTML === data.states_html) return;
+          var openStates = Array.from(el.querySelectorAll('details[open][data-status]')).map(function (detail) { return detail.dataset.status; });
+          el.innerHTML = data.states_html;
+          openStates.forEach(function (status) {
+            var detail = el.querySelector('details[data-status="' + status + '"]');
+            if (detail) detail.open = true;
+          });
+        }); })
         .catch(function () {}));
       const cards = Array.from(groups.entries()).filter(([, elements]) => !elements.some(el => el.dataset.liveProject)).slice(0, 25);
       function updateElements(elements, data) {

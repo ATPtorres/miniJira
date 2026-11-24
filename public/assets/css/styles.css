@@ -2103,6 +2103,18 @@ tbody tr:hover { background: var(--gold-pale); }
 /* Analitica Beta: graficos accesibles y filtros adaptables. */
 .chart-bars { display: grid; gap: 14px; margin: 20px 0; }
 .chart-row { display: grid; grid-template-columns: minmax(85px, 1fr) 3fr 35px; align-items: center; gap: 12px; }
+.chart-state-filter { position: relative; }
+.chart-state-filter > summary { display: grid; grid-template-columns: minmax(85px, 1fr) 3fr 35px; align-items: center; gap: 12px; cursor: pointer; list-style: none; border-radius: 6px; padding: 7px; }
+.chart-state-filter > summary::-webkit-details-marker { display: none; }
+.chart-state-filter > summary:hover, .chart-state-filter > summary:focus-visible { background: var(--gray-100); outline: none; }
+.chart-state-label::after { content: '⌄'; display: inline-block; margin-left: 6px; font-size: .8em; }
+.chart-state-filter[open] .chart-state-label::after { transform: rotate(180deg); }
+.chart-project-menu { position: absolute; z-index: 5; left: 0; right: 0; margin-top: 4px; padding: 10px 12px; background: var(--surface, #fff); border: 1px solid var(--gray-200); border-radius: 6px; box-shadow: 0 8px 20px rgba(20, 35, 50, .14); }
+.chart-project-menu ul { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.chart-project-menu li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--gray-100); }
+.chart-project-menu li:last-child { border-bottom: 0; }
+.chart-project-menu a { color: var(--primary, #2874a6); font-weight: 600; }
+.chart-project-menu span, .chart-project-menu p { color: var(--gray-600); font-size: .9rem; white-space: nowrap; }
 .chart-track { background: var(--gray-100); border-radius: 5px; height: 18px; overflow: hidden; }
 .chart-track > span { display: block; height: 100%; transition: width .25s; }
 .history-chart { width: 100%; height: auto; min-height: 120px; }

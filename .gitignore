@@ -8,6 +8,7 @@
 !/storage/logs/.htaccess
 /storage/uploads/*
 !/storage/uploads/.htaccess
+/storage/sessions/
 
 # Basura de sistema y editores
 Thumbs.db

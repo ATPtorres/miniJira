@@ -4,14 +4,26 @@ declare(strict_types=1);
 /** Graficos sin CDN, con representacion textual accesible. */
 final class ProjectCharts
 {
-    public static function states(array $metrics): string
+    public static function states(array $metrics, array $projectsByStatus = []): string
     {
         $colors = ['todo'=>'var(--chart-todo, #65748b)','doing'=>'var(--chart-doing, #2874a6)','review'=>'var(--chart-review, #ad7900)','done'=>'var(--chart-done, #22764d)'];
         $html = '<div class="chart-bars" aria-label="Distribucion de tareas">';
         foreach (ProjectMetrics::LABELS as $status => $label) {
             $value = (int) $metrics[$status];
             $width = ProjectMetrics::percentage($value, (int) $metrics['total']);
-            $html .= '<div class="chart-row"><span>'.e($label).'</span><span class="chart-track"><span style="width:'.$width.'%;background:'.$colors[$status].'"></span></span><strong>'.$value.'</strong></div>';
+            $projects = $projectsByStatus[$status] ?? [];
+            $html .= '<details class="chart-state-filter" data-status="'.e($status).'"><summary><span class="chart-state-label">'.e($label).'</span><span class="chart-track"><span style="width:'.$width.'%;background:'.$colors[$status].'"></span></span><strong>'.$value.'</strong></summary><div class="chart-project-menu" aria-label="Proyectos con tareas '.e(mb_strtolower($label)).'">';
+            if ($projects === []) {
+                $html .= '<p>No hay proyectos con tareas en este estado.</p>';
+            } else {
+                $html .= '<ul>';
+                foreach ($projects as $project) {
+                    $count = (int) $project['task_count'];
+                    $html .= '<li><a href="'.e(base_url('projects/dashboard.php?id='.(int) $project['id'])).'">'.e($project['title']).'</a><span>'. $count.' tarea'.($count === 1 ? '' : 's').'</span></li>';
+                }
+                $html .= '</ul>';
+            }
+            $html .= '</div></details>';
         }
         return $html.'</div>';
     }

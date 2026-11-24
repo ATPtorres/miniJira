@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__.'/../../app/bootstrap.php';
 requireAuth();
 $summaryRaw=Project::summaryFor(current_user_id(),can('projects.manage.all'));
+$projectsByStatus=Project::taskStatusProjects(current_user_id(),can('projects.manage.all'));
 $pages=max(1,(int)ceil($summaryRaw['projects']/25));$page=max(1,min((int)($_GET['page']??1),$pages));
 $projects=Project::accessibleTo(current_user_id(),can('projects.manage.all'),25,($page-1)*25);
 $projectId=(int)($_GET['id'] ?? 0);
@@ -33,7 +34,7 @@ require APP_PATH.'/app/views/partials/header.php';
 <?php foreach($students as $s): ?><tr data-live-student="<?= (int)$s['id'] ?>"><td><?= e($s['name']) ?></td><td><span data-student-done><?= (int)$s['done'] ?></span> / <span data-student-total><?= (int)$s['total'] ?></span></td><td><span data-student-progress><?= $s['progress'] ?></span>%</td></tr><?php endforeach; ?>
 </tbody></table></section>
 <?php else: ?>
-<section class="card"><h2>Distribucion de tareas de mis proyectos</h2><div data-live-summary><?= ProjectCharts::states($summary) ?></div></section>
+<section class="card"><h2>Distribucion de tareas de mis proyectos</h2><p class="text-muted">Selecciona un estado para ver los proyectos que tienen tareas en esa columna.</p><div data-live-summary><?= ProjectCharts::states($summary, $projectsByStatus) ?></div></section>
 <section class="card"><h2>Avance por proyecto</h2>
 <?php if(!$projects): ?><p>No hay proyectos disponibles.</p><?php endif; ?>
 <?php foreach($projects as $p): $m=ProjectMetrics::fromCounts($p); ?>
