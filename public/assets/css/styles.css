@@ -1693,6 +1693,14 @@ tbody tr:hover { background: var(--gold-pale); }
 .task-detail-info strong {
   color: var(--gray-600);
 }
+.time-entry-form { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:14px 0 18px; }
+.time-entry-form label { display:grid; gap:6px; min-width:130px; }
+.time-entry-form .time-note { flex:1 1 220px; }
+.time-entry-form input { min-height:38px; }
+.time-total { font-size:1.05rem; }
+.time-entry-list { display:grid; gap:8px; }
+.time-entry-item { display:grid; grid-template-columns:1fr auto auto; gap:12px; align-items:center; padding:10px 12px; border:1px solid var(--gray-200); border-radius:var(--radius-sm); }
+@media (max-width:560px) { .time-entry-form { align-items:stretch; } .time-entry-form label, .time-entry-form button { width:100%; } .time-entry-item { grid-template-columns:1fr auto; } .time-entry-item form { grid-column:1/-1; } }
 
 @media (max-width: 768px) {
   .task-detail-grid {

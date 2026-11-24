@@ -22,6 +22,7 @@ if ($task === null || (int) $task['project_id'] !== $projectId) {
 $project = Project::find($projectId);
 $canManage = can('tasks.manage') && Project::userCanManage($projectId, current_user_id(), can('projects.manage.all'));
 $isAssignedStudent = can('tasks.update.assigned') && (int) $task['assigned_student_id'] === current_user_id();
+$timeError = '';
 $canUpload = FileController::canUpload($projectId, $taskId);
 if (!$canManage && (int)$task['assigned_student_id']!==current_user_id()) {$task['grade_result']=null;$task['grade_comment']=null;}
 
@@ -33,6 +34,21 @@ if (!$canManage && (int)$task['assigned_student_id']!==current_user_id()) {$task
 // Subir archivos
 if (is_post()) {
     $action = post('action');
+    if ($action === 'save-time-entry') {
+        if (!$isAssignedStudent) access_denied();
+        requireCsrf();
+        try {
+            TaskTimeEntry::save($taskId, current_user_id(), post('work_date'), (int) post('minutes'), post('note'));
+            flash_set('success', 'Tiempo registrado para esta tarea.');
+        } catch (InvalidArgumentException $e) { flash_set('error', $e->getMessage()); }
+        redirect('projects/task.php?project_id=' . $projectId . '&task_id=' . $taskId . '#tiempo');
+    }
+    if ($action === 'delete-time-entry') {
+        if (!$isAssignedStudent) access_denied();
+        requireCsrf(); TaskTimeEntry::delete((int) post('entry_id'), current_user_id());
+        flash_set('success', 'Registro de tiempo eliminado.');
+        redirect('projects/task.php?project_id=' . $projectId . '&task_id=' . $taskId . '#tiempo');
+    }
     if ($action === 'upload-file') {
         FileController::upload($projectId, $taskId);
     }
@@ -50,6 +66,12 @@ if (is_post()) {
 }
 
 $files = ProjectFile::forProject($projectId, $taskId);
+$timeEntries = TaskTimeEntry::forTask($taskId, $canManage ? null : current_user_id());
+$totalMinutes = TaskTimeEntry::totalMinutes($taskId, $canManage ? null : current_user_id());
+$formatMinutes = static function (int $minutes): string { return intdiv($minutes, 60) . ' h ' . ($minutes % 60) . ' min'; };
+$todayDate = date('Y-m-d');
+$timeMinDate = max((string) $project['start_date'], '1900-01-01');
+$timeMaxDate = min((string) $project['end_date'], $todayDate);
 
 $taskComments = ProjectComment::forTask($taskId);
 $pageTitle = $task['title'] . ' · ' . $project['title'];
@@ -97,6 +119,34 @@ $pageTitle = $task['title'] . ' · ' . $project['title'];
         <?php endif; ?>
         <div><strong>Creada:</strong> <?= e(date('d/m/Y H:i', strtotime($task['created_at']))) ?></div>
       </div>
+    </section>
+
+    <section class="card" id="tiempo">
+      <h2>Tiempo invertido</h2>
+      <p class="text-muted">Registra manualmente cuánto tiempo dedicaste cada día. Si vuelves a registrar la misma fecha, se actualiza ese día.</p>
+      <p class="time-total"><strong>Total<?= $canManage ? ' registrado por el equipo' : '' ?>:</strong> <?= e($formatMinutes($totalMinutes)) ?></p>
+      <?php if ($isAssignedStudent): ?>
+      <form method="post" action="<?= e(base_url('projects/task.php?project_id=' . $projectId . '&task_id=' . $taskId)) ?>" class="time-entry-form">
+        <?= csrf_field() ?><input type="hidden" name="action" value="save-time-entry">
+        <label>Fecha<input type="date" name="work_date" value="<?= e($timeMaxDate) ?>" min="<?= e($timeMinDate) ?>" max="<?= e($timeMaxDate) ?>" required></label>
+        <label>Minutos<input type="number" name="minutes" min="1" max="1440" step="1" placeholder="60" required></label>
+        <label class="time-note">Nota (opcional)<input type="text" name="note" maxlength="500" placeholder="Ej. análisis de requisitos"></label>
+        <button class="btn btn-primary" type="submit">Registrar tiempo</button>
+      </form>
+      <?php endif; ?>
+      <?php if ($timeEntries === []): ?>
+        <p class="text-muted">Todavía no hay registros de tiempo.</p>
+      <?php else: ?>
+        <div class="time-entry-list">
+        <?php foreach ($timeEntries as $entry): ?>
+          <div class="time-entry-item">
+            <div><strong><?= e(date('d/m/Y', strtotime($entry['work_date']))) ?></strong><?php if ($canManage): ?> · <?= e($entry['student_name']) ?><?php endif; ?><?php if ($entry['note']): ?><div class="text-muted"><?= e($entry['note']) ?></div><?php endif; ?></div>
+            <strong><?= e($formatMinutes((int) $entry['minutes'])) ?></strong>
+            <?php if ($isAssignedStudent && (int) $entry['student_id'] === current_user_id()): ?><form method="post" action="<?= e(base_url('projects/task.php?project_id=' . $projectId . '&task_id=' . $taskId)) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="delete-time-entry"><input type="hidden" name="entry_id" value="<?= (int) $entry['id'] ?>"><button class="btn btn-sm btn-outline-dark" type="submit">Eliminar</button></form><?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
     </section>
   </div>
 
