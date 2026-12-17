@@ -10,6 +10,7 @@ db()->exec($sql);
 require __DIR__ . '/migrations/20261021_file_history.php';
 require __DIR__ . '/migrate_classrooms.php';
 db()->exec(file_get_contents(__DIR__ . '/migrations/20261124_task_time_entries.sql'));
+db()->exec(file_get_contents(__DIR__ . '/migrations/20261217_reminder_emails.sql'));
 // Seed one baseline only for projects without an observed history.
 db()->exec('INSERT INTO project_progress_history (project_id, total_tasks, done_tasks)
     SELECT p.id, COUNT(t.id), COALESCE(SUM(t.status = "done"), 0)

@@ -8,11 +8,25 @@
 
 declare(strict_types=1);
 
+final class SmtpRejectedException extends RuntimeException {}
+final class MailDeliveryUncertainException extends RuntimeException {}
+
 final class MailService
 {
+    public static function driver(): string
+    {
+        return self::setting('SISTEMA_MAIL_DRIVER', 'driver', 'log');
+    }
+
+    private static function setting(string $environment, string $key, string $default = ''): string
+    {
+        $value = getenv($environment);
+        return $value === false ? (string) config('mail.' . $key, $default) : $value;
+    }
+
     public static function sendPasswordReset(string $to, string $link): void
     {
-        $driver = (string) config('mail.driver', 'log');
+        $driver = self::driver();
 
         if ($driver === 'log') {
             self::writeLog($to, $link, 'MODO LOCAL (driver=log): correo no enviado, enlace registrado en storage/logs/password_reset.log');
@@ -20,27 +34,41 @@ final class MailService
         }
 
         if ($driver === 'smtp') {
-            self::sendSmtpPasswordReset($to, $link);
+            $body = '<p>Recibimos una solicitud para restablecer la contrasena de tu cuenta.</p>'
+                . '<p><a href="' . htmlspecialchars($link, ENT_QUOTES, 'UTF-8') . '">Restablecer contrasena</a></p>'
+                . '<p>El enlace vence en ' . (int) config('auth.password_reset_ttl', 60) . ' minutos y solo puede usarse una vez.</p>'
+                . '<p>Si no solicitaste este cambio, puedes ignorar este correo.</p>';
+            self::sendSmtp($to, 'Restablece tu contrasena', $body);
             return;
         }
 
         throw new RuntimeException('Driver de correo no soportado: ' . $driver);
     }
 
-    /** Envia el enlace usando SMTP autenticado (AUTH LOGIN + TLS opcional). */
-    private static function sendSmtpPasswordReset(string $to, string $link): void
+    public static function sendReminder(string $to, string $subject, string $message, string $url): void
+    {
+        if (self::driver() !== 'smtp') {
+            throw new RuntimeException('El envío de recordatorios requiere SMTP.');
+        }
+        $body = '<p>' . htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p>'
+            . '<p><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">Abrir MiniJira</a></p>';
+        self::sendSmtp($to, 'MiniJira · ' . $subject, $body);
+    }
+
+    /** Envía correo mediante el transporte compartido por recordatorios y recuperación. */
+    private static function sendSmtp(string $to, string $subject, string $body): void
     {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
             throw new RuntimeException('El destinatario de correo no es valido.');
         }
 
-        $host = trim((string) config('mail.smtp_host', ''));
-        $port = (int) config('mail.smtp_port', 587);
-        $user = (string) config('mail.smtp_user', '');
-        $password = (string) config('mail.smtp_password', '');
-        $encryption = strtolower((string) config('mail.smtp_encryption', 'tls'));
-        $from = trim((string) config('mail.from_address', ''));
-        $fromName = trim((string) config('mail.from_name', 'Sistema Universitario'));
+        $host = trim(self::setting('SMTP_HOST', 'smtp_host'));
+        $port = (int) self::setting('SMTP_PORT', 'smtp_port', '587');
+        $user = self::setting('SMTP_USER', 'smtp_user');
+        $password = self::setting('SMTP_PASSWORD', 'smtp_password');
+        $encryption = strtolower(self::setting('SMTP_ENCRYPTION', 'smtp_encryption', 'tls'));
+        $from = trim(self::setting('SMTP_FROM', 'from_address'));
+        $fromName = trim(self::setting('SMTP_FROM_NAME', 'from_name', 'Sistema Universitario'));
 
         if ($host === '' || $port <= 0 || !filter_var($from, FILTER_VALIDATE_EMAIL)) {
             throw new RuntimeException('La configuracion SMTP esta incompleta.');
@@ -78,11 +106,6 @@ final class MailService
             self::command($socket, 'RCPT TO:<' . $to . '>', [250, 251]);
             self::command($socket, 'DATA', [354]);
 
-            $subject = 'Restablece tu contrasena';
-            $body = '<p>Recibimos una solicitud para restablecer la contrasena de tu cuenta.</p>'
-                . '<p><a href="' . htmlspecialchars($link, ENT_QUOTES, 'UTF-8') . '">Restablecer contrasena</a></p>'
-                . '<p>El enlace vence en ' . (int) config('auth.password_reset_ttl', 60) . ' minutos y solo puede usarse una vez.</p>'
-                . '<p>Si no solicitaste este cambio, puedes ignorar este correo.</p>';
             $headers = [
                 'From: ' . self::encodedHeader($fromName) . ' <' . $from . '>',
                 'To: <' . $to . '>',
@@ -93,9 +116,15 @@ final class MailService
             ];
             $message = implode("\r\n", $headers) . "\r\n\r\n"
                 . chunk_split(base64_encode($body), 76, "\r\n") . "\r\n.\r\n";
-            fwrite($socket, $message);
-            self::expect($socket, [250]);
-            self::command($socket, 'QUIT', [221]);
+            try {
+                self::write($socket, $message);
+                self::expect($socket, [250]);
+            } catch (SmtpRejectedException $e) {
+                throw $e;
+            } catch (RuntimeException $e) {
+                throw new MailDeliveryUncertainException('SMTP no confirmó la recepción del mensaje.', 0, $e);
+            }
+            // Después del 250 el servidor ya aceptó el mensaje. QUIT no cambia ese resultado.
         } finally {
             fclose($socket);
         }
@@ -103,15 +132,26 @@ final class MailService
 
     private static function command($socket, string $command, array $expected): void
     {
-        fwrite($socket, $command . "\r\n");
+        self::write($socket, $command . "\r\n");
         self::expect($socket, $expected);
+    }
+
+    private static function write($socket, string $data): void
+    {
+        while ($data !== '') {
+            $written = @fwrite($socket, $data);
+            if ($written === false || $written === 0) {
+                throw new RuntimeException('No se pudo escribir en la conexión SMTP.');
+            }
+            $data = substr($data, $written);
+        }
     }
 
     private static function expect($socket, array $expected): void
     {
         $response = '';
         do {
-            $line = fgets($socket, 515);
+            $line = @fgets($socket, 515);
             if ($line === false) {
                 throw new RuntimeException('El servidor SMTP cerro la conexion inesperadamente.');
             }
@@ -120,7 +160,10 @@ final class MailService
 
         $code = (int) substr($response, 0, 3);
         if (!in_array($code, $expected, true)) {
-            throw new RuntimeException('El servidor SMTP rechazo la solicitud (' . $code . ').');
+            if ($code < 400 || $code >= 600) {
+                throw new RuntimeException('Respuesta SMTP inesperada (' . $code . ').');
+            }
+            throw new SmtpRejectedException('El servidor SMTP rechazó la solicitud (' . $code . ').', $code);
         }
     }
 

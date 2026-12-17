@@ -119,7 +119,8 @@ El trabajo es independiente de las visitas del navegador:
 php app/helpers/notification_cron.php
 ```
 
-Genera avisos **dentro de la aplicacion**, no correos. Revisa vencimientos de
+Genera avisos dentro de la aplicación y, si se habilita SMTP para recordatorios,
+también envía correos a los usuarios destinatarios. Revisa vencimientos de
 manana usando la zona horaria de `app.timezone`:
 
 - Tareas pendientes/en proceso: al estudiante asignado, activo y miembro.
@@ -148,7 +149,42 @@ El instalador comprueba el hash publicado por Aptible para la version fijada.
 `start-reminders.sh` valida el crontab y deja el runner en primer plano para que
 el supervisor del contenedor lo gestione. Los procesos deben reiniciarse al
 restaurar un entorno; el archivo de crontab por si solo no ejecuta trabajos.
-En Windows, programar el mismo comando PHP con el Programador de tareas.
+### Activar recordatorios por correo
+
+El correo utiliza la dirección registrada en la cuenta activa. El envío comprueba
+el acceso al proyecto y omite direcciones ficticias con dominios como `.local`
+y `.test`. Los correos llevan la fecha y un enlace al recurso. Configura una URL
+de MiniJira que los destinatarios puedan abrir.
+
+En Windows, desde la raíz del proyecto:
+
+```powershell
+.\scripts\configurar-correo.ps1
+.\scripts\iniciar-recordatorios.ps1 -ProbarCorreo
+.\scripts\iniciar-recordatorios.ps1
+```
+
+El primer comando solicita los datos del proveedor y guarda la contraseña cifrada
+con Windows DPAPI en `%LOCALAPPDATA%\MiniJira\smtp-settings.json`. En Gmail se utiliza
+`smtp.gmail.com`, puerto 587 con STARTTLS y una contraseña de aplicación de la cuenta
+emisora. La prueba envía un mensaje únicamente al remitente configurado.
+El último comando aplica las migraciones y ejecuta el proceso cada 20 segundos.
+Puede mantenerse activo mediante el Programador de tareas bajo la misma cuenta
+de Windows que guardó la configuración.
+
+En Linux o en un contenedor, usa el cron existente y configura
+`SISTEMA_MAIL_DRIVER=smtp`, `SISTEMA_REMINDER_EMAIL_ENABLED=1`,
+`SISTEMA_APP_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+`SMTP_PASSWORD`, `SMTP_FROM` y `SMTP_ENCRYPTION` (`tls` o `ssl`).
+También se pueden configurar los valores correspondientes en el archivo local
+`app/config/config.php`, mediante la sección `mail` y `reminders_enabled`.
+Aplica `php database/migrate_beta.php` antes de iniciar el cron.
+
+El proceso registra las entregas por separado de los avisos de la aplicación.
+Reintenta fallos temporales con un intervalo mínimo de 10 minutos, hasta tres
+intentos en total y como máximo hasta el día del vencimiento. Si una interrupción
+impide saber si SMTP aceptó un mensaje, queda sin confirmar para evitar duplicarlo.
+Revisa los estados en `reminder_emails` y los fallos en `storage/logs/reminders.log`.
 
 ## Avance y analitica
 

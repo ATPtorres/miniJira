@@ -67,6 +67,7 @@ return [
     'mail' => [
         // driver = log para desarrollo local; smtp envia correos reales.
         'driver'       => 'log',
+        'reminders_enabled' => false,
         'smtp_host'    => '',
         'smtp_port'    => 587,
         'smtp_user'    => '',
